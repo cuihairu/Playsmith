@@ -21,7 +21,8 @@
 - [x] AUDIT-P2-3 [P2] README:51 声称 "rate limiting"
   - 修法:`README.md:51` 与 `README.zh.md:51` 改为只声明已实现的能力(统一鉴权与批量),并明确限流只是规格目标(`docs/SPEC.md:92` 是"apply rate limiting/quotas at API layer"的目标性描述,网关无任何按调用方节流实现)。`python3 tools/check_citations.py` → 277/0(新增 2 处 SPEC 引用)。commit `996ff90`。
 
-- [ ] AUDIT-P2-4 [P2] 网关无请求体大小上限与服务器超时
+- [x] AUDIT-P2-4 [P2] 网关无请求体大小上限与服务器超时
+  - 修法:`cmd/api/main.go:90-108`(`maxBodyBytes = 64KiB` + `decodeBody`:`http.MaxBytesReader` 限体,超限回 413、坏体回 400),替换全部 10 处 `json.NewDecoder(r.Body).Decode`;batchMint/batchTransfer 加 `maxBatchItems = 100` 数组上限(`:211-216`、`:228-233`,超限 400 不进链码);main 改用 `&http.Server` + `ReadHeaderTimeout 10s`/`ReadTimeout 30s`/`WriteTimeout 60s`/`IdleTimeout 120s`(`:304-313`),TLS 与明文两路共用。未引入新环境变量(超时为固定值,避免配置表再增行)。测试:`TestDecodeBodyRejectsOversizedBody`(超限 413 且不落链码)、`TestBatchMintRejectsTooManyItems`(101 项 400、100 项 200);`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 277/0(新增 env 引用 0;api 行号平移 34 处整体重映射)。commit `b4b5507`。
 
 - [ ] AUDIT-P2-5 [P2] `GatewayClient` 无关闭路径
 
