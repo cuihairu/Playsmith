@@ -24,7 +24,8 @@
 - [x] AUDIT-P2-4 [P2] 网关无请求体大小上限与服务器超时
   - 修法:`cmd/api/main.go:90-108`(`maxBodyBytes = 64KiB` + `decodeBody`:`http.MaxBytesReader` 限体,超限回 413、坏体回 400),替换全部 10 处 `json.NewDecoder(r.Body).Decode`;batchMint/batchTransfer 加 `maxBatchItems = 100` 数组上限(`:211-216`、`:228-233`,超限 400 不进链码);main 改用 `&http.Server` + `ReadHeaderTimeout 10s`/`ReadTimeout 30s`/`WriteTimeout 60s`/`IdleTimeout 120s`(`:304-313`),TLS 与明文两路共用。未引入新环境变量(超时为固定值,避免配置表再增行)。测试:`TestDecodeBodyRejectsOversizedBody`(超限 413 且不落链码)、`TestBatchMintRejectsTooManyItems`(101 项 400、100 项 200);`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 277/0(新增 env 引用 0;api 行号平移 34 处整体重映射)。commit `b4b5507`。
 
-- [ ] AUDIT-P2-5 [P2] `GatewayClient` 无关闭路径
+- [x] AUDIT-P2-5 [P2] `GatewayClient` 无关闭路径
+  - 修法:`internal/sdk/gateway.go:33-38`(`NewGatewayClient` 在构造期就拒绝空 `ChannelName`,空值不会再漏到 `GetNetwork` 变成首个 submit 才炸的 nil network)、`:85-90`(`Close()` 释放 gateway 连接,带 nil 守卫可重复调用)、`:93` + `:96/:115/:134`(关闭哨兵 `errClosed`,三个调用面 `network == nil` 时返回它而不是在 nil network 上 panic)。cmd/api 侧加信号路径:`cmd/api/main.go:317-336`(`signal.NotifyContext(os.Interrupt)` → `http.Server.Shutdown` 有 10s 排空上限 → 类型断言调用 `s.Fabric` 的 `Close()`),`main` 末尾把 `s.Fabric` 关掉。测试:`TestClosedGatewayClientRejectsCalls`(零值客户端三个方法都返回 `errClosed`、`Close` 幂等)、`TestNewGatewayClientRequiresChannelName`(空 channel 在构造期即失败,`internal/sdk/gateway_test.go`);`make test` 两模块绿,`go vet` 全绿;`docs/architecture.md:22` 补记 `Close` 与哨兵错误,引用重映射后 `python3 tools/check_citations.py` → 278/0。commit `6ad6e4e`。
 
 - [ ] AUDIT-P2-6 [P2] `invokerID` 未判空
 
