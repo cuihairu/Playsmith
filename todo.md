@@ -18,7 +18,8 @@
 - [x] AUDIT-P2-2 [P2] `Meta.SupplyCap` 死字段
   - 修法:删除 `Meta` 的 `SupplyCap` 字段(`chaincode/playsmith-assets/main.go:22-25`,Mint/BatchMint 写 meta 时从不赋值,读路径 `URI` 也从不消费);文档同步去掉 `supplyCap?`:`docs/SPEC.md:13`、`docs/features.md:55`、`docs/zh/features.md:49`、`README.md:58`、`README.zh.md:58`。删除行使 chaincode 全部行号 -1,47 处 `chaincode/playsmith-assets/main.go:NN` 引用整体平移;`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 275/0。commit `15e5bf5`。
 
-- [ ] AUDIT-P2-3 [P2] README:51 声称 "rate limiting"
+- [x] AUDIT-P2-3 [P2] README:51 声称 "rate limiting"
+  - 修法:`README.md:51` 与 `README.zh.md:51` 改为只声明已实现的能力(统一鉴权与批量),并明确限流只是规格目标(`docs/SPEC.md:92` 是"apply rate limiting/quotas at API layer"的目标性描述,网关无任何按调用方节流实现)。`python3 tools/check_citations.py` → 277/0(新增 2 处 SPEC 引用)。commit `996ff90`。
 
 - [ ] AUDIT-P2-4 [P2] 网关无请求体大小上限与服务器超时
 
