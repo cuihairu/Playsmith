@@ -36,10 +36,10 @@ Transactions (Chaincode)
   - `Buy(id, seller, listingId, buyer, amount)` -> void (works for both public/private listings)
 
 Events (JSON payloads)
-- `TransferSingle`: `{ operator, from, to, id, value }`
-- `TransferBatch`: `{ operator, from, to, tos, ids, values }` — `tos` is parallel to `ids` because a batch mint addresses many recipients; a plain batch transfer repeats the single recipient in every slot
+- One event per transaction: Fabric's `SetEvent` keeps only the last event a transaction sets, so earlier events are never observable. Payloads below therefore carry everything a consumer needs in that single event.
+- `TransferSingle`: `{ operator, from, to, id, value }`, plus `uri` only when the transaction created the token metadata (the standalone `URI` event this replaces would always have been dropped by the last-event-wins rule)
+- `TransferBatch`: `{ operator, from, to, tos, ids, values }`, plus `uris` (parallel to `ids`) only when the batch created at least one token; `tos` is parallel to `ids` because a batch mint addresses many recipients; a plain batch transfer repeats the single recipient in every slot
 - `ApprovalForAll`: `{ owner, operator, approved }`
-- `URI`: `{ id, uri }`
 - `AskCreated`: `{ id, seller, listingId, amount, price, priceHash }` (public listing: no `priceHash` key; private listing: `price` emitted as `0` and `priceHash` present)
 - `AskCanceled`: `{ id, seller, listingId }`
 - `Trade`: `{ id, seller, buyer, listingId, amount, price, priceHash }` (public listing emits real `price`, no `priceHash` key; private listing emits `price=0` and `priceHash`)

@@ -89,6 +89,9 @@ func TestTradeUpdatesBalancesAndListing(t *testing.T) {
 	}
 }
 
+// An event name the indexer does not project must be recorded but not act on.
+// (The chaincode retired its standalone `URI` event in 2026-12-03; metadata
+// now rides inside TransferSingle/TransferBatch. Unknown events stay handled.)
 func TestUnknownEventOnlyLogged(t *testing.T) {
 	idx, m := newIdx()
 	if err := idx.HandleEvent(context.Background(), ev("URI", map[string]any{"id": "t1", "uri": "u"})); err != nil {

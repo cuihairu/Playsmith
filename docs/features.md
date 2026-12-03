@@ -63,7 +63,9 @@ approved-operator authority; listings require the seller to hold at least the
 listed amount. Private listings hash the price into public state and keep the raw
 value in the collection, so settlement evidence never leaves the trading orgs.
 
-Chaincode events (`TransferSingle`, `TransferBatch`, `ApprovalForAll`, `URI`,
+Chaincode events (`TransferSingle`, `TransferBatch`, `ApprovalForAll`,
 `AskCreated`, `AskCanceled`, `Trade`) are the indexer's change feed — see
 [the architecture notes](/architecture#5-event-projection) for how they are
-projected.
+projected. Fabric keeps only the last event of a transaction, so there is no
+standalone `URI` event: metadata rides inside `TransferSingle`/`TransferBatch`
+as `uri`/`uris` when the mint creates the token.

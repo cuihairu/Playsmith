@@ -56,6 +56,8 @@ Caliper 类压测都建在索引器投影之上，目前尚未成为路由。
 卖家持有不少于挂单数量。私有上架把价格哈希进公开状态、原值留在集合里，因此结算
 证据不会离开交易方组织。
 
-链码事件（`TransferSingle`、`TransferBatch`、`ApprovalForAll`、`URI`、
+链码事件（`TransferSingle`、`TransferBatch`、`ApprovalForAll`、
 `AskCreated`、`AskCanceled`、`Trade`）是索引器的变更源，投影方式见
-[架构解说](/architecture#5-event-projection)（英文）。
+[架构解说](/architecture#5-event-projection)（英文）。Fabric 每笔交易只保留最后一个
+事件，因此没有独立的 `URI` 事件：元数据在铸造建卡时以 `uri`/`uris` 字段随
+`TransferSingle`/`TransferBatch` 携带。

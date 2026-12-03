@@ -56,8 +56,91 @@ func testInvokerID(t *testing.T, ctx *testCtx) string {
 	return id
 }
 
-func TestMintRequiresMinterRole(t *testing.T) {
+// TestMintEmitsNoStandaloneURIEvent pins the last-event-wins contract: Fabric
+// keeps only the final SetEvent of a transaction, so a URI event emitted before
+// TransferSingle would be unobservable and its payload travels inside the
+// surviving event instead.
+func TestMintEmitsNoStandaloneURIEvent(t *testing.T) {
 	c := &GameContract{}
+	ctx := getCtx(t, map[string]string{"role": "MINTER"})
+	if err := c.Mint(ctx, "t1", "alice", "https://meta/t1", 10); err != nil {
+		t.Fatalf("mint failed: %v", err)
+	}
+	evs := drainEvents(t, ctx)
+	if len(evs) != 1 {
+		names := make([]string, 0, len(evs))
+		for _, ev := range evs {
+			names = append(names, ev.GetEventName())
+		}
+		t.Fatalf("mint emitted %d events %v, want one", len(evs), names)
+	}
+	if evs[0].GetEventName() != "TransferSingle" {
+		t.Fatalf("event = %s, want TransferSingle", evs[0].GetEventName())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(evs[0].GetPayload(), &payload); err != nil {
+		t.Fatalf("unmarshal TransferSingle: %v", err)
+	}
+	if payload["uri"] != "https://meta/t1" {
+		t.Fatalf("TransferSingle uri = %v, want the minted uri", payload["uri"])
+	}
+}
+
+// TestMintAgainOmitsMetadata confirms the uri field is only present when the
+// transaction creates the token metadata, so consumers can tell a new token
+// apart from a top-up.
+func TestMintAgainOmitsMetadata(t *testing.T) {
+	c := &GameContract{}
+	ctx := getCtx(t, map[string]string{"role": "MINTER"})
+	if err := c.Mint(ctx, "t1", "alice", "u", 1); err != nil {
+		t.Fatalf("first mint failed: %v", err)
+	}
+	drainEvents(t, ctx)
+	if err := c.Mint(ctx, "t1", "alice", "u", 2); err != nil {
+		t.Fatalf("second mint failed: %v", err)
+	}
+	evs := drainEvents(t, ctx)
+	if len(evs) != 1 {
+		t.Fatalf("top-up mint emitted %d events, want one", len(evs))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(evs[0].GetPayload(), &payload); err != nil {
+		t.Fatalf("unmarshal TransferSingle: %v", err)
+	}
+	if _, ok := payload["uri"]; ok {
+		t.Fatalf("top-up TransferSingle carries uri: %v", payload)
+	}
+}
+
+// TestBatchMintCarriesNewTokenURIs is the batch counterpart of the Mint case:
+// one event per transaction, so the metadata must ride in TransferBatch.
+func TestBatchMintCarriesNewTokenURIs(t *testing.T) {
+	c := &GameContract{}
+	ctx := getCtx(t, map[string]string{"role": "MINTER"})
+	if err := c.BatchMint(ctx, `["t1","t2"]`, `["alice","bob"]`, `[3,4]`, `["u1","u2"]`); err != nil {
+		t.Fatalf("batch mint failed: %v", err)
+	}
+	evs := drainEvents(t, ctx)
+	if len(evs) != 1 {
+		t.Fatalf("batch mint emitted %d events, want one", len(evs))
+	}
+	if evs[0].GetEventName() != "TransferBatch" {
+		t.Fatalf("event = %s, want TransferBatch", evs[0].GetEventName())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(evs[0].GetPayload(), &payload); err != nil {
+		t.Fatalf("unmarshal TransferBatch: %v", err)
+	}
+	uris, ok := payload["uris"].([]any)
+	if !ok || len(uris) != 2 || uris[0] != "u1" || uris[1] != "u2" {
+		t.Fatalf("TransferBatch uris = %v", payload["uris"])
+	}
+	if uri, _ := c.URI(ctx, "t1"); uri != "u1" {
+		t.Fatalf("URI = %q, want u1", uri)
+	}
+}
+
+func TestMintRequiresMinterRole(t *testing.T) {	c := &GameContract{}
 	if err := c.Mint(getCtx(t, map[string]string{"role": "PLAYER"}), "t1", "alice", "u", 10); err == nil {
 		t.Fatal("expected non-minter to be rejected")
 	}

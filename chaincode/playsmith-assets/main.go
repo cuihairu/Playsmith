@@ -37,23 +37,32 @@ func (c *GameContract) Mint(ctx contractapi.TransactionContextInterface, tokenID
     if err := putAddBalance(ctx, tokenID, to, amount); err != nil {
         return err
     }
-    metaKey, _ := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    metaKey, err := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    if err != nil {
+        return err
+    }
     exists, err := ctx.GetStub().GetState(metaKey)
     if err != nil {
         return err
     }
-    if len(exists) == 0 {
+    // One event per transaction: Fabric keeps only the last SetEvent, so a
+    // standalone URI event emitted before TransferSingle would never reach a
+    // consumer. The metadata travels inside the surviving event instead.
+    newToken := len(exists) == 0
+    if newToken {
         b, _ := json.Marshal(Meta{TokenID: tokenID, URI: uri, Creator: to})
         if err := ctx.GetStub().PutState(metaKey, b); err != nil {
             return err
         }
-        // emit URI event on first set
-        _ = emitEvent(ctx, "URI", map[string]any{"id": tokenID, "uri": uri})
     }
     // increase total supply
     if err := addSupply(ctx, tokenID, amount); err != nil { return err }
-    // emit TransferSingle from zero address
-    _ = emitEvent(ctx, "TransferSingle", map[string]any{"operator": invokerID(ctx), "from": "0x0", "to": to, "id": tokenID, "value": amount})
+    payload := map[string]any{"operator": invokerID(ctx), "from": "0x0", "to": to, "id": tokenID, "value": amount}
+    if newToken {
+        // present only when this transaction created the token metadata
+        payload["uri"] = uri
+    }
+    _ = emitEvent(ctx, "TransferSingle", payload)
     return nil
 }
 
@@ -218,6 +227,8 @@ func (c *GameContract) BatchMint(ctx contractapi.TransactionContextInterface, id
     }
     if err := bal.apply(ctx); err != nil { return err }
     if err := supply.apply(ctx); err != nil { return err }
+    newUris := make([]string, len(ids))
+    anyNew := false
     for i := range ids {
         metaKey, err := ctx.GetStub().CreateCompositeKey("meta", []string{ids[i]})
         if err != nil { return err }
@@ -226,12 +237,22 @@ func (c *GameContract) BatchMint(ctx contractapi.TransactionContextInterface, id
         if len(exists) == 0 {
             b, _ := json.Marshal(Meta{TokenID: ids[i], URI: uris[i], Creator: tos[i]})
             if err := ctx.GetStub().PutState(metaKey, b); err != nil { return err }
-            _ = emitEvent(ctx, "URI", map[string]any{"id": ids[i], "uri": uris[i]})
+            // recorded positionally; the array rides in TransferBatch below
+            // because a standalone URI event would be dropped by the
+            // last-event-wins semantics.
+            newUris[i] = uris[i]
+            anyNew = true
         }
     }
     // One event per transaction carries every recipient: real Fabric keeps only
-    // the last SetEvent, so per-item events would all be dropped.
-    _ = emitEvent(ctx, "TransferBatch", map[string]any{"operator": invokerID(ctx), "from": "0x0", "tos": tos, "ids": ids, "values": amts})
+    // the last SetEvent, so per-item events would all be dropped. Newly minted
+    // tokens add a parallel uris array so their metadata stays observable
+    // without a separate event.
+    batchPayload := map[string]any{"operator": invokerID(ctx), "from": "0x0", "tos": tos, "ids": ids, "values": amts}
+    if anyNew {
+        batchPayload["uris"] = newUris
+    }
+    _ = emitEvent(ctx, "TransferBatch", batchPayload)
     return nil
 }
 
