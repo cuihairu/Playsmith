@@ -15,7 +15,8 @@
 - [x] AUDIT-P2-1 [P2] `CreateCompositeKey` 错误在约 20 处被 `_` 丢弃
   - 修法:17 处丢弃全部改为传播:写路径 `ListForSale`:104、`Buy`:121、`SetApprovalForAll`:303、`ListForSalePrivate`:366/373、`CancelListing`:386/395、`requireTransferAuth`:438、`putAddBalance`/`putSubBalance`/`addSupply`(经 `balKey`:404)——失败即返回,不写状态也不发事件;读路径 `BalanceOf`、`IsApprovedForAll`:314、`URI`:323、`TotalSupply`:335、`Exists`:346、`getBalance` 返回零值加错误而不是把空 key 当"不存在"。`grep` 复核已无 `_, err := …CreateCompositeKey` 式丢弃。测试:`go test ./...`(chaincode 模块)通过,`go vet` 通过;行号平移后重映射 `docs/architecture.md`/`docs/glossary.md` 中全部 `chaincode/playsmith-assets/main.go:NN` 引用,`python3 tools/check_citations.py` → 275/0。commit `a07c9ce`。
 
-- [ ] AUDIT-P2-2 [P2] `Meta.SupplyCap` 死字段
+- [x] AUDIT-P2-2 [P2] `Meta.SupplyCap` 死字段
+  - 修法:删除 `Meta` 的 `SupplyCap` 字段(`chaincode/playsmith-assets/main.go:22-25`,Mint/BatchMint 写 meta 时从不赋值,读路径 `URI` 也从不消费);文档同步去掉 `supplyCap?`:`docs/SPEC.md:13`、`docs/features.md:55`、`docs/zh/features.md:49`、`README.md:58`、`README.zh.md:58`。删除行使 chaincode 全部行号 -1,47 处 `chaincode/playsmith-assets/main.go:NN` 引用整体平移;`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 275/0。commit `15e5bf5`。
 
 - [ ] AUDIT-P2-3 [P2] README:51 声称 "rate limiting"
 
