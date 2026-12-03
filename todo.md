@@ -27,7 +27,8 @@
 - [x] AUDIT-P2-5 [P2] `GatewayClient` 无关闭路径
   - 修法:`internal/sdk/gateway.go:33-38`(`NewGatewayClient` 在构造期就拒绝空 `ChannelName`,空值不会再漏到 `GetNetwork` 变成首个 submit 才炸的 nil network)、`:85-90`(`Close()` 释放 gateway 连接,带 nil 守卫可重复调用)、`:93` + `:96/:115/:134`(关闭哨兵 `errClosed`,三个调用面 `network == nil` 时返回它而不是在 nil network 上 panic)。cmd/api 侧加信号路径:`cmd/api/main.go:317-336`(`signal.NotifyContext(os.Interrupt)` → `http.Server.Shutdown` 有 10s 排空上限 → 类型断言调用 `s.Fabric` 的 `Close()`),`main` 末尾把 `s.Fabric` 关掉。测试:`TestClosedGatewayClientRejectsCalls`(零值客户端三个方法都返回 `errClosed`、`Close` 幂等)、`TestNewGatewayClientRequiresChannelName`(空 channel 在构造期即失败,`internal/sdk/gateway_test.go`);`make test` 两模块绿,`go vet` 全绿;`docs/architecture.md:22` 补记 `Close` 与哨兵错误,引用重映射后 `python3 tools/check_citations.py` → 278/0。commit `6ad6e4e`。
 
-- [ ] AUDIT-P2-6 [P2] `invokerID` 未判空
+- [x] AUDIT-P2-6 [P2] `invokerID` 未判空
+  - 修法:删除 best-effort 的 `invokerID`(旧版 `cid, _ := ctx.GetClientIdentity().GetID()`,GetClientIdentity 为 nil 会 panic、GetID 出错会静默把 `operator` 变成空串);四个事件发射点(`chaincode/playsmith-assets/main.go:59` Mint、`:89` Transfer、`:265` BatchMint、`:297` BatchTransfer)全部改走 fail-closed 的 `invokerIdentity`(`:454`,nil 判定 + GetID 错误返回),身份解析失败即中止交易,事件里不会再出现空 `operator`。`docs/SPEC.md:39` 补一句契约(operator 为已解析的调用方身份,无法解析则交易在发事件前中止)。测试:`TestNilIdentityFailsClosed`(nil identity 下 Transfer/Mint/BatchMint/BatchTransfer 四路全部报错拒绝,`main_auth_test.go`);`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 278/0(链码行号平移后重映射)。commit `32bdb9e`。
 
 - [ ] AUDIT-P2-7 [P2] 文档中英文夹杂两处
 
