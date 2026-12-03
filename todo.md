@@ -1,5 +1,29 @@
 # TODO
 
+## 对抗审查发现(2026-12-03)
+
+> 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/Playsmith.md`。
+
+- [ ] AUDIT-P1-1 [P1] `URI` 事件是死事件:被 Fabric SetEvent"最后一胜"语义吞掉,SPEC 事件契约失真
+
+- [ ] AUDIT-P1-2 [P1] Indexer 部分成交投影失真:listing 被错误标记 sold、第二笔部分成交丢失
+
+- [ ] AUDIT-P1-3 [P1] Indexer 持久性失败跳过事件后,checkpoint 仍被后续事件推前 → 该事件永久丢失
+
+- [ ] AUDIT-P2-1 [P2] `CreateCompositeKey` 错误在约 20 处被 `_` 丢弃
+
+- [ ] AUDIT-P2-2 [P2] `Meta.SupplyCap` 死字段
+
+- [ ] AUDIT-P2-3 [P2] README:51 声称 "rate limiting"
+
+- [ ] AUDIT-P2-4 [P2] 网关无请求体大小上限与服务器超时
+
+- [ ] AUDIT-P2-5 [P2] `GatewayClient` 无关闭路径
+
+- [ ] AUDIT-P2-6 [P2] `invokerID` 未判空
+
+- [ ] AUDIT-P2-7 [P2] 文档中英文夹杂两处
+
 > 代码类发现账本（文档审计波次 5，2026-11-05 记入；只动文档不改代码，代码问题在此登记）。
 
 ## 链码（chaincode/playsmith-assets）
