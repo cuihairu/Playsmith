@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
@@ -312,15 +313,35 @@ func main() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+	// Serve until SIGINT: an interrupt must drain in-flight requests and
+	// release the Fabric connection, not just exit mid-write.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	serveErr := make(chan error, 1)
 	if certFile != "" && keyFile != "" {
 		log.Printf("TLS enabled with cert=%s", certFile)
-		if err := srv.ListenAndServeTLS(certFile, keyFile); err != nil {
-			log.Fatal(err)
-		}
+		go func() { serveErr <- srv.ListenAndServeTLS(certFile, keyFile) }()
 	} else {
 		log.Printf("TLS not configured; serving plaintext (dev mode)")
-		if err := srv.ListenAndServe(); err != nil {
-			log.Fatal(err)
+		go func() { serveErr <- srv.ListenAndServe() }()
+	}
+	var serveFailure error
+	select {
+	case serveFailure = <-serveErr:
+	case <-ctx.Done():
+		// Bound the drain so one stuck connection cannot hold the process.
+		drainCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(drainCtx); err != nil {
+			log.Printf("drain: %v", err)
+		}
+	}
+	if serveFailure != nil && !errors.Is(serveFailure, http.ErrServerClosed) {
+		log.Fatal(serveFailure)
+	}
+	if closer, ok := s.Fabric.(interface{ Close() error }); ok {
+		if err := closer.Close(); err != nil {
+			log.Printf("fabric close: %v", err)
 		}
 	}
 }

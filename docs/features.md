@@ -1,9 +1,9 @@
 # Features and Routes
 
 This page lists the routes that actually exist. The REST table is taken from the
-gateway router at `cmd/api/main.go:330-341`, where every route is wrapped in the
+gateway router at `cmd/api/main.go:351-362`, where every route is wrapped in the
 auth middleware. Request field names are the JSON tags of the structs at
-`cmd/api/main.go:35-88`.
+`cmd/api/main.go:36-89`.
 
 ## REST routes
 
@@ -25,13 +25,13 @@ auth middleware. Request field names are the JSON tags of the structs at
 | GET | `/api/v1/assets/{tokenId}/balance/{owner}` | — | `BalanceOf` |
 
 The four asset reads share one prefix handler: `assetRoute` at
-`cmd/api/main.go:498` splits the path after `/api/v1/assets/` and dispatches on
+`cmd/api/main.go:519` splits the path after `/api/v1/assets/` and dispatches on
 the remaining segments. The listing browser (`listings`), the web UI and
 Caliper-style load tests are planned over the indexer projection and are not
 routes yet.
 
 Submissions write `{ "result": ..., "txId": "..." }`; failures write HTTP 500
-with `{ "error": "..." }` (`cmd/api/main.go:240-248`). Upstream errors are not
+with `{ "error": "..." }` (`cmd/api/main.go:241-249`). Upstream errors are not
 yet mapped to 400/404 — that mapping is a spec target in `docs/SPEC.md`, not
 current behaviour.
 

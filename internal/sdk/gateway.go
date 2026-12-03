@@ -31,6 +31,11 @@ type GatewayClient struct {
 
 // NewGatewayClient connects to a Fabric Gateway peer.
 func NewGatewayClient(ctx context.Context, cfg Config) (*GatewayClient, error) {
+	// An empty channel is a configuration typo, and GetNetwork would only
+	// surface it as a nil network deep inside the first submit.
+	if cfg.ChannelName == "" {
+		return nil, errors.New("channel name is required")
+	}
 	certPEM, err := os.ReadFile(cfg.CertPath)
 	if err != nil {
 		return nil, err
@@ -75,7 +80,22 @@ func NewGatewayClient(ctx context.Context, cfg Config) (*GatewayClient, error) {
 	return &GatewayClient{gateway: gateway, network: network}, nil
 }
 
+// Close releases the gateway connection. Callers that skip it leak the gRPC
+// connection and its keepalive traffic for the life of the process.
+func (c *GatewayClient) Close() error {
+	if c == nil || c.gateway == nil {
+		return nil
+	}
+	return c.gateway.Close()
+}
+
+// errClosed is the sentinel every method returns once Close ran.
+var errClosed = errors.New("gateway client is closed")
+
 func (c *GatewayClient) Submit(contract, txn string, args ...string) (string, string, error) {
+	if c.network == nil {
+		return "", "", errClosed
+	}
 	cc := c.network.GetContract(contract)
 	res, commit, err := cc.SubmitAsync(txn, client.WithArguments(args...))
 	if err != nil {
@@ -92,6 +112,9 @@ func (c *GatewayClient) Submit(contract, txn string, args ...string) (string, st
 }
 
 func (c *GatewayClient) SubmitWithTransient(contract, txn string, transient map[string][]byte, args ...string) (string, string, error) {
+	if c.network == nil {
+		return "", "", errClosed
+	}
 	cc := c.network.GetContract(contract)
 	res, commit, err := cc.SubmitAsync(txn, client.WithArguments(args...), client.WithTransient(transient))
 	if err != nil {
@@ -108,6 +131,9 @@ func (c *GatewayClient) SubmitWithTransient(contract, txn string, transient map[
 }
 
 func (c *GatewayClient) Evaluate(contract, txn string, args ...string) (string, error) {
+	if c.network == nil {
+		return "", errClosed
+	}
 	cc := c.network.GetContract(contract)
 	res, err := cc.EvaluateTransaction(txn, args...)
 	if err != nil {
