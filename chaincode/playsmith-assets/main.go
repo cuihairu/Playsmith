@@ -101,7 +101,10 @@ func (c *GameContract) ListForSale(ctx contractapi.TransactionContextInterface, 
 		return "", err
 	}
 	listingID := ctx.GetStub().GetTxID()
-	key, _ := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+	key, err := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+	if err != nil {
+		return "", err
+	}
 	val, _ := json.Marshal(map[string]any{"amount": amount, "price": price, "ts": txTS(ctx)})
     if err := ctx.GetStub().PutState(key, val); err != nil {
         return "", err
@@ -115,7 +118,10 @@ func (c *GameContract) Buy(ctx contractapi.TransactionContextInterface, tokenID,
 	if tokenID == "" || seller == "" || buyer == "" || listingID == "" || amount == 0 {
 		return errors.New("invalid args")
 	}
-	askKey, _ := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+	askKey, err := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+	if err != nil {
+		return err
+	}
 	v, err := ctx.GetStub().GetState(askKey)
 	if err != nil {
 		return err
@@ -189,7 +195,10 @@ func (c *GameContract) Buy(ctx contractapi.TransactionContextInterface, tokenID,
 
 // BalanceOf returns current balance for owner of tokenID
 func (c *GameContract) BalanceOf(ctx contractapi.TransactionContextInterface, tokenID, owner string) (uint64, error) {
-	k, _ := balKey(ctx, tokenID, owner)
+	k, err := balKey(ctx, tokenID, owner)
+	if err != nil {
+		return 0, err
+	}
 	b, err := ctx.GetStub().GetState(k)
 	if err != nil {
 		return 0, err
@@ -291,7 +300,8 @@ func (c *GameContract) SetApprovalForAll(ctx contractapi.TransactionContextInter
     inv, err := invokerIdentity(ctx)
     if err != nil { return err }
     if inv != owner { return errors.New("not authorized: only owner can set approval") }
-    key, _ := ctx.GetStub().CreateCompositeKey("op", []string{owner, operator})
+    key, err := ctx.GetStub().CreateCompositeKey("op", []string{owner, operator})
+    if err != nil { return err }
     v := "0"
     if approved == "true" || approved == "1" { v = "1" }
     if err := ctx.GetStub().PutState(key, []byte(v)); err != nil { return err }
@@ -301,7 +311,8 @@ func (c *GameContract) SetApprovalForAll(ctx contractapi.TransactionContextInter
 
 // IsApprovedForAll returns operator approval
 func (c *GameContract) IsApprovedForAll(ctx contractapi.TransactionContextInterface, owner, operator string) (bool, error) {
-    key, _ := ctx.GetStub().CreateCompositeKey("op", []string{owner, operator})
+    key, err := ctx.GetStub().CreateCompositeKey("op", []string{owner, operator})
+    if err != nil { return false, err }
     b, err := ctx.GetStub().GetState(key)
     if err != nil { return false, err }
     return string(b) == "1", nil
@@ -309,7 +320,8 @@ func (c *GameContract) IsApprovedForAll(ctx contractapi.TransactionContextInterf
 
 // URI returns token metadata URI
 func (c *GameContract) URI(ctx contractapi.TransactionContextInterface, tokenID string) (string, error) {
-    metaKey, _ := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    metaKey, err := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    if err != nil { return "", err }
     b, err := ctx.GetStub().GetState(metaKey)
     if err != nil { return "", err }
     if len(b) == 0 { return "", nil }
@@ -320,7 +332,8 @@ func (c *GameContract) URI(ctx contractapi.TransactionContextInterface, tokenID 
 
 // TotalSupply returns total minted minus burned (burn not implemented yet)
 func (c *GameContract) TotalSupply(ctx contractapi.TransactionContextInterface, tokenID string) (uint64, error) {
-    k, _ := ctx.GetStub().CreateCompositeKey("supply", []string{tokenID})
+    k, err := ctx.GetStub().CreateCompositeKey("supply", []string{tokenID})
+    if err != nil { return 0, err }
     b, err := ctx.GetStub().GetState(k)
     if err != nil { return 0, err }
     if len(b) == 0 { return 0, nil }
@@ -330,7 +343,8 @@ func (c *GameContract) TotalSupply(ctx contractapi.TransactionContextInterface, 
 
 // Exists reports whether token meta exists
 func (c *GameContract) Exists(ctx contractapi.TransactionContextInterface, tokenID string) (bool, error) {
-    metaKey, _ := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    metaKey, err := ctx.GetStub().CreateCompositeKey("meta", []string{tokenID})
+    if err != nil { return false, err }
     b, err := ctx.GetStub().GetState(metaKey)
     if err != nil { return false, err }
     return len(b) > 0, nil
@@ -349,13 +363,15 @@ func (c *GameContract) ListForSalePrivate(ctx contractapi.TransactionContextInte
     sum := sha256.Sum256(pb)
     priceHash := hex.EncodeToString(sum[:])
     listingID := ctx.GetStub().GetTxID()
-    askKey, _ := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+    askKey, err := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+    if err != nil { return "", err }
     // store public with amount and priceHash
     pv := map[string]any{"amount": amount, "priceHash": priceHash, "ts": txTS(ctx)}
     pvb, _ := json.Marshal(pv)
     if err := ctx.GetStub().PutState(askKey, pvb); err != nil { return "", err }
     // store private price
-    pvtKey, _ := ctx.GetStub().CreateCompositeKey("askpvt", []string{tokenID, seller, listingID})
+    pvtKey, err := ctx.GetStub().CreateCompositeKey("askpvt", []string{tokenID, seller, listingID})
+    if err != nil { return "", err }
     pdoc := map[string]any{"price": string(pb), "ts": txTS(ctx)}
     pdocb, _ := json.Marshal(pdoc)
     if err := ctx.GetStub().PutPrivateData("playsmithPvt", pvtKey, pdocb); err != nil { return "", err }
@@ -367,7 +383,8 @@ func (c *GameContract) ListForSalePrivate(ctx contractapi.TransactionContextInte
 func (c *GameContract) CancelListing(ctx contractapi.TransactionContextInterface, tokenID, seller, listingID string) error {
     if tokenID == "" || seller == "" || listingID == "" { return errors.New("invalid args") }
     if err := requireTransferAuth(ctx, seller); err != nil { return err }
-    askKey, _ := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+    askKey, err := ctx.GetStub().CreateCompositeKey("ask", []string{tokenID, seller, listingID})
+    if err != nil { return err }
     // DelState succeeds on an absent key, which would emit AskCanceled for a
     // listing that was never created. Verify the listing exists first.
     v, err := ctx.GetStub().GetState(askKey)
@@ -375,7 +392,8 @@ func (c *GameContract) CancelListing(ctx contractapi.TransactionContextInterface
     if len(v) == 0 { return errors.New("listing not found") }
     if err := ctx.GetStub().DelState(askKey); err != nil { return err }
     // best-effort delete private
-    pvtKey, _ := ctx.GetStub().CreateCompositeKey("askpvt", []string{tokenID, seller, listingID})
+    pvtKey, err := ctx.GetStub().CreateCompositeKey("askpvt", []string{tokenID, seller, listingID})
+    if err != nil { return err }
     _ = ctx.GetStub().DelPrivateData("playsmithPvt", pvtKey)
     _ = emitEvent(ctx, "AskCanceled", map[string]any{"id": tokenID, "seller": seller, "listingId": listingID})
     return nil
@@ -387,7 +405,8 @@ func balKey(ctx contractapi.TransactionContextInterface, tokenID, owner string) 
 }
 
 func getBalance(ctx contractapi.TransactionContextInterface, tokenID, owner string) (uint64, error) {
-	k, _ := balKey(ctx, tokenID, owner)
+	k, err := balKey(ctx, tokenID, owner)
+	if err != nil { return 0, err }
 	b, err := ctx.GetStub().GetState(k)
 	if err != nil { return 0, err }
 	if len(b) == 0 { return 0, nil }
@@ -416,7 +435,8 @@ func requireTransferAuth(ctx contractapi.TransactionContextInterface, from strin
 	inv, err := invokerIdentity(ctx)
 	if err != nil { return err }
 	if inv == from { return nil }
-	key, _ := ctx.GetStub().CreateCompositeKey("op", []string{from, inv})
+	key, err := ctx.GetStub().CreateCompositeKey("op", []string{from, inv})
+	if err != nil { return err }
 	b, err := ctx.GetStub().GetState(key)
 	if err != nil { return err }
 	if string(b) != "1" { return errors.New("not authorized: caller is not owner or approved operator") }
@@ -455,7 +475,8 @@ func readUint(ctx contractapi.TransactionContextInterface, k string) (uint64, er
 }
 
 func putAddBalance(ctx contractapi.TransactionContextInterface, tokenID, owner string, amt uint64) error {
-	k, _ := balKey(ctx, tokenID, owner)
+	k, err := balKey(ctx, tokenID, owner)
+	if err != nil { return err }
 	n, err := readUint(ctx, k)
 	if err != nil { return err }
 	v, err := checkAdd(n, amt)
@@ -464,7 +485,8 @@ func putAddBalance(ctx contractapi.TransactionContextInterface, tokenID, owner s
 }
 
 func putSubBalance(ctx contractapi.TransactionContextInterface, tokenID, owner string, amt uint64) error {
-	k, _ := balKey(ctx, tokenID, owner)
+	k, err := balKey(ctx, tokenID, owner)
+	if err != nil { return err }
 	v, err := readUint(ctx, k)
 	if err != nil { return err }
 	if v < amt {
@@ -474,7 +496,8 @@ func putSubBalance(ctx contractapi.TransactionContextInterface, tokenID, owner s
 }
 
 func addSupply(ctx contractapi.TransactionContextInterface, tokenID string, amt uint64) error {
-    k, _ := ctx.GetStub().CreateCompositeKey("supply", []string{tokenID})
+    k, err := ctx.GetStub().CreateCompositeKey("supply", []string{tokenID})
+    if err != nil { return err }
     n, err := readUint(ctx, k)
     if err != nil { return err }
     v, err := checkAdd(n, amt)
