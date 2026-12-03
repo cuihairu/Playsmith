@@ -179,7 +179,7 @@ def main():
                     if not any(ident in w for w in windows):
                         problems.append(
                             f"{doc}:{ln} cites "
-                            f"{', '.join(f'{r}:{n}' for r, n in cites)} "
+                            f"{', '.join(f'{r}:{n}' for r, n, _ in cites)} "
                             f"but '{ident}' is absent from every +/-{WINDOW} window"
                         )
                         drift += 1
