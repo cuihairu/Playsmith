@@ -4,8 +4,8 @@
 
 > 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/Playsmith.md`。
 
-- [ ] AUDIT-P1-1 [P1] `URI` 事件是死事件:被 Fabric SetEvent"最后一胜"语义吞掉,SPEC 事件契约失真
-
+- [x] AUDIT-P1-1 [P1] `URI` 事件是死事件:被 Fabric SetEvent"最后一胜"语义吞掉,SPEC 事件契约失真
+  - 证据:`chaincode/playsmith-assets/main.go:30-67`(`Mint` 记录 `newToken` 并把 `uri` 放进最终存留的 `TransferSingle` payload,不再单独 `SetEvent("URI",…)`);`main.go:211-259`(`BatchMint` 收集 `newUris` 并仅在确有新建 token 时以与 `ids` 平行的 `uris` 数组带在 `TransferBatch` 里);`docs/SPEC.md:39-41`(事件契约改写:每交易只保留最后一个事件、`URI` 事件已被 `TransferSingle`/`TransferBatch` 内的 `uri`/`uris` 取代,并说明仅在新建元数据时出现);`docs/features.md:66-70` 与 `docs/zh/features.md:59-63` 同步去掉事件清单里的 `URI`;`cmd/indexer/main_test.go:92`(URI 改为未知事件口径)。测试:`TestMintEmitsNoStandaloneURIEvent`(单笔 Mint 恰 1 个事件、名为 TransferSingle、带 minted uri)、`TestMintAgainOmitsMetadata`(同一 token 二次铸造不带 `uri` 键)、`TestBatchMintCarriesNewTokenURIs`(单笔事件 + `uris` 与 `ids` 平行)。引用重映射后 `python3 tools/check_citations.py` → 275/0。commit `c070b30`。
 - [ ] AUDIT-P1-2 [P1] Indexer 部分成交投影失真:listing 被错误标记 sold、第二笔部分成交丢失
 
 - [ ] AUDIT-P1-3 [P1] Indexer 持久性失败跳过事件后,checkpoint 仍被后续事件推前 → 该事件永久丢失
