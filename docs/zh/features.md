@@ -46,7 +46,7 @@ Caliper 类压测都建在索引器投影之上，目前尚未成为路由。
 | 键 | 值 |
 |---|---|
 | `bal~{id}~{owner}` | uint64 余额，十进制字符串 |
-| `meta~{id}` | `{ tokenId, uri, creator, supplyCap? }` |
+| `meta~{id}` | `{ tokenId, uri, creator }` |
 | `supply~{id}` | uint64 总供应量 |
 | `op~{owner}~{operator}` | 授权 `"1"` / `"0"` |
 | `ask~{id}~{seller}~{listingId}` | `{ amount, price?, priceHash?, ts }` |

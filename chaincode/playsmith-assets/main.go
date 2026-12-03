@@ -23,7 +23,6 @@ type Meta struct {
     TokenID   string `json:"tokenId"`
     URI       string `json:"uri"`
     Creator   string `json:"creator"`
-    SupplyCap uint64 `json:"supplyCap,omitempty"`
 }
 
 // Mint mints amount of tokenID to 'to' and writes meta if first time.

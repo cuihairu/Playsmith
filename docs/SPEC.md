@@ -10,7 +10,7 @@ Identity
 
 State Keys (Composite)
 - `bal~{id}~{owner}` -> uint64 (decimal string on the ledger)
-- `meta~{id}` -> JSON `{ tokenId, uri, creator, supplyCap? }`
+- `meta~{id}` -> JSON `{ tokenId, uri, creator }`
 - `supply~{id}` -> uint64 (decimal string)
 - `op~{owner}~{operator}` -> "1" or "0"
 - `ask~{id}~{seller}~{listingId}` -> JSON `{ amount, price?, priceHash?, ts }` (public listing has `price`; private listing has `priceHash` instead)

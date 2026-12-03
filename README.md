@@ -55,7 +55,7 @@ Notes
 ## Ledger and chaincode design (1155 style)
 Key space (composite keys, to avoid hotspots)
 - `bal~tokenId~owner -> uint64`: balance
-- `meta~tokenId -> {uri, creator, supplyCap...}`: metadata
+- `meta~tokenId -> {uri, creator}`: metadata
 - `op~owner~operator -> bool`: approval (optional)
 - `ask~tokenId~seller~listingId -> {amount, price, ts}`: listing (price can move to private data)
 

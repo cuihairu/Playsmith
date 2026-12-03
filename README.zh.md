@@ -55,7 +55,7 @@ flowchart LR
 ## 账本与链码设计（1155 风格）
 键空间（复合键，避免热点）
 - `bal~tokenId~owner -> uint64`：余额
-- `meta~tokenId -> {uri, creator, supplyCap...}`：元数据
+- `meta~tokenId -> {uri, creator}`：元数据
 - `op~owner~operator -> bool`：授权（可选）
 - `ask~tokenId~seller~listingId -> {amount, price, ts}`：卖单（价格可改为私有数据）
 

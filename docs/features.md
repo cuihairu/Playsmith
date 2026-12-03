@@ -52,7 +52,7 @@ State is written under composite keys, which sharding keeps hot spots narrow:
 | Key | Value |
 |---|---|
 | `bal~{id}~{owner}` | uint64 balance, decimal string |
-| `meta~{id}` | `{ tokenId, uri, creator, supplyCap? }` |
+| `meta~{id}` | `{ tokenId, uri, creator }` |
 | `supply~{id}` | uint64 total supply |
 | `op~{owner}~{operator}` | `"1"` / `"0"` approval |
 | `ask~{id}~{seller}~{listingId}` | `{ amount, price?, priceHash?, ts }` |
