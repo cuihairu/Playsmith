@@ -36,7 +36,7 @@ Transactions (Chaincode)
   - `Buy(id, seller, listingId, buyer, amount)` -> void (works for both public/private listings)
 
 Events (JSON payloads)
-- One event per transaction: Fabric's `SetEvent` keeps only the last event a transaction sets, so earlier events are never observable. Payloads below therefore carry everything a consumer needs in that single event.
+- One event per transaction: Fabric's `SetEvent` keeps only the last event a transaction sets, so earlier events are never observable. Payloads below therefore carry everything a consumer needs in that single event. `operator` is the resolved invoker identity: a transaction whose client identity cannot be resolved aborts before emitting, so no event carries an empty operator.
 - `TransferSingle`: `{ operator, from, to, id, value }`, plus `uri` only when the transaction created the token metadata (the standalone `URI` event this replaces would always have been dropped by the last-event-wins rule)
 - `TransferBatch`: `{ operator, from, to, tos, ids, values }`, plus `uris` (parallel to `ids`) only when the batch created at least one token; `tos` is parallel to `ids` because a batch mint addresses many recipients; a plain batch transfer repeats the single recipient in every slot
 - `ApprovalForAll`: `{ owner, operator, approved }`

@@ -366,3 +366,22 @@ func TestBuyFromSelf(t *testing.T) {
 		t.Fatal("self-buy deleted the remainder")
 	}
 }
+// A transaction whose client identity cannot be resolved must fail closed:
+// none of the four call sites may fall back to an event with an empty
+// operator, which is what the old best-effort invokerID helper produced.
+func TestNilIdentityFailsClosed(t *testing.T) {
+	c := &GameContract{}
+	ctx := &testCtx{stub: shimtest.NewMockStub("playsmith-assets", nil)}
+	if err := c.Transfer(ctx, "t1", "a", "b", 1); err == nil {
+		t.Fatal("transfer with nil identity was accepted")
+	}
+	if err := c.Mint(ctx, "t1", "a", "u", 1); err == nil {
+		t.Fatal("mint with nil identity was accepted")
+	}
+	if err := c.BatchMint(ctx, `["t1"]`, `["a"]`, `[1]`, `["u"]`); err == nil {
+		t.Fatal("batch mint with nil identity was accepted")
+	}
+	if err := c.BatchTransfer(ctx, `["t1"]`, "a", "b", `[1]`); err == nil {
+		t.Fatal("batch transfer with nil identity was accepted")
+	}
+}

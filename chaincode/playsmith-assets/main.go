@@ -56,7 +56,9 @@ func (c *GameContract) Mint(ctx contractapi.TransactionContextInterface, tokenID
     }
     // increase total supply
     if err := addSupply(ctx, tokenID, amount); err != nil { return err }
-    payload := map[string]any{"operator": invokerID(ctx), "from": "0x0", "to": to, "id": tokenID, "value": amount}
+    operator, err := invokerIdentity(ctx)
+    if err != nil { return err }
+    payload := map[string]any{"operator": operator, "from": "0x0", "to": to, "id": tokenID, "value": amount}
     if newToken {
         // present only when this transaction created the token metadata
         payload["uri"] = uri
@@ -84,7 +86,9 @@ func (c *GameContract) Transfer(ctx contractapi.TransactionContextInterface, tok
             return err
         }
     }
-    _ = emitEvent(ctx, "TransferSingle", map[string]any{"operator": invokerID(ctx), "from": from, "to": to, "id": tokenID, "value": amount})
+    operator, err := invokerIdentity(ctx)
+    if err != nil { return err }
+    _ = emitEvent(ctx, "TransferSingle", map[string]any{"operator": operator, "from": from, "to": to, "id": tokenID, "value": amount})
     return nil
 }
 
@@ -258,7 +262,9 @@ func (c *GameContract) BatchMint(ctx contractapi.TransactionContextInterface, id
     // the last SetEvent, so per-item events would all be dropped. Newly minted
     // tokens add a parallel uris array so their metadata stays observable
     // without a separate event.
-    batchPayload := map[string]any{"operator": invokerID(ctx), "from": "0x0", "tos": tos, "ids": ids, "values": amts}
+    operator, err := invokerIdentity(ctx)
+    if err != nil { return err }
+    batchPayload := map[string]any{"operator": operator, "from": "0x0", "tos": tos, "ids": ids, "values": amts}
     if anyNew {
         batchPayload["uris"] = newUris
     }
@@ -288,7 +294,9 @@ func (c *GameContract) BatchTransfer(ctx contractapi.TransactionContextInterface
     if err := bal.apply(ctx); err != nil { return err }
     tos := make([]string, len(ids))
     for i := range ids { tos[i] = to }
-    _ = emitEvent(ctx, "TransferBatch", map[string]any{"operator": invokerID(ctx), "from": from, "to": to, "tos": tos, "ids": ids, "values": amts})
+    operator, err := invokerIdentity(ctx)
+    if err != nil { return err }
+    _ = emitEvent(ctx, "TransferBatch", map[string]any{"operator": operator, "from": from, "to": to, "tos": tos, "ids": ids, "values": amts})
     return nil
 }
 
@@ -565,12 +573,6 @@ func (p pendingBalance) apply(ctx contractapi.TransactionContextInterface) error
 func emitEvent(ctx contractapi.TransactionContextInterface, name string, payload any) error {
     b, _ := json.Marshal(payload)
     return ctx.GetStub().SetEvent(name, b)
-}
-
-func invokerID(ctx contractapi.TransactionContextInterface) string {
-    // best-effort invoker id (MSPID not included)
-    cid, _ := ctx.GetClientIdentity().GetID()
-    return cid
 }
 
 func parseStrArray(s string) ([]string, error) {
