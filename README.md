@@ -48,7 +48,7 @@ flowchart LR
 ```
 
 Notes
-- API Gateway: exposes REST/gRPC externally; calls chaincode internally through the Fabric Gateway SDK; centralizes authentication, rate limiting and batching.
+- API Gateway: exposes REST/gRPC externally; calls chaincode internally through the Fabric Gateway SDK; centralizes authentication and batching. Rate limiting is a spec target (`docs/SPEC.md:92`), not implemented: there is no per-client throttle in the gateway.
 - Indexer: subscribes to chaincode events and builds browsable views in Postgres (for Web/UI and statistics); avoids expensive rich queries against the ledger.
 - Fabric: 2 organizations, 1 channel; Raft/SmartBFT ordering; peers on LevelDB (high throughput); sensitive fields (price, counterparty, settlement evidence) can live in a private data collection.
 
