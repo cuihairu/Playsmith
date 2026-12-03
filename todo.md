@@ -12,7 +12,8 @@
 - [x] AUDIT-P1-3 [P1] Indexer 持久性失败跳过事件后,checkpoint 仍被后续事件推前 → 该事件永久丢失
   - 修法:`cmd/indexer/main.go:417-436`(抽出 `consume`,消费到流关闭/ctx 结束为止,返回最后持久化的块号;事件重试仍失败时返回错误而不 `continue`)、`:481-485`(主循环拿到该错误即 `log.Fatalf` 停进程,重启从 `indexer_state` 里实际提交的块号重放,`HandleEvent` 把投影与 checkpoint 放同一事务,失败整体回滚,故 checkpoint 不会越过去)、`:393-405`(`retry` 每次尝试之间加 `retryDelay = 2s` 退避,原先 3 次零间隔重试对数据库重启毫无意义);流关闭与重订阅仍按原块号恢复。测试:`TestConsumeStopsOnPermanentFailure`、`TestConsumeKeepsCheckpointOfGoodEvents`(坏事件不带走已提交块号)、`TestConsumeRetriesTransientFailure`、`TestConsumeStopsOnCancel`;`retryDelay` 为可注入变量,测试置 0 保持快速。`docs/architecture.md:38`(第 5 节改写为"直到取消、流关闭或投影持久失败")。行号平移后重映射全部 `cmd/indexer/main.go:NN` 引用(404→438、408→442、412→446、417→451、421→455、443→476、480-485→505-510)。`make test` 与两模块 `go vet` 全绿,`python3 tools/check_citations.py` → 275/0。commit `38c182c`。
 
-- [ ] AUDIT-P2-1 [P2] `CreateCompositeKey` 错误在约 20 处被 `_` 丢弃
+- [x] AUDIT-P2-1 [P2] `CreateCompositeKey` 错误在约 20 处被 `_` 丢弃
+  - 修法:17 处丢弃全部改为传播:写路径 `ListForSale`:104、`Buy`:121、`SetApprovalForAll`:303、`ListForSalePrivate`:366/373、`CancelListing`:386/395、`requireTransferAuth`:438、`putAddBalance`/`putSubBalance`/`addSupply`(经 `balKey`:404)——失败即返回,不写状态也不发事件;读路径 `BalanceOf`、`IsApprovedForAll`:314、`URI`:323、`TotalSupply`:335、`Exists`:346、`getBalance` 返回零值加错误而不是把空 key 当"不存在"。`grep` 复核已无 `_, err := …CreateCompositeKey` 式丢弃。测试:`go test ./...`(chaincode 模块)通过,`go vet` 通过;行号平移后重映射 `docs/architecture.md`/`docs/glossary.md` 中全部 `chaincode/playsmith-assets/main.go:NN` 引用,`python3 tools/check_citations.py` → 275/0。commit `a07c9ce`。
 
 - [ ] AUDIT-P2-2 [P2] `Meta.SupplyCap` 死字段
 
