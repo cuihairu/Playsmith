@@ -4,6 +4,8 @@
 
 > 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/Playsmith.md`。
 
+> 本区 10 条已闭环(2026-12-03;P1 三条、P2 七条,每条独立 commit+push)。
+
 - [x] AUDIT-P1-1 [P1] `URI` 事件是死事件:被 Fabric SetEvent"最后一胜"语义吞掉,SPEC 事件契约失真
   - 证据:`chaincode/playsmith-assets/main.go:30-67`(`Mint` 记录 `newToken` 并把 `uri` 放进最终存留的 `TransferSingle` payload,不再单独 `SetEvent("URI",…)`);`main.go:211-259`(`BatchMint` 收集 `newUris` 并仅在确有新建 token 时以与 `ids` 平行的 `uris` 数组带在 `TransferBatch` 里);`docs/SPEC.md:39-41`(事件契约改写:每交易只保留最后一个事件、`URI` 事件已被 `TransferSingle`/`TransferBatch` 内的 `uri`/`uris` 取代,并说明仅在新建元数据时出现);`docs/features.md:66-70` 与 `docs/zh/features.md:59-63` 同步去掉事件清单里的 `URI`;`cmd/indexer/main_test.go:92`(URI 改为未知事件口径)。测试:`TestMintEmitsNoStandaloneURIEvent`(单笔 Mint 恰 1 个事件、名为 TransferSingle、带 minted uri)、`TestMintAgainOmitsMetadata`(同一 token 二次铸造不带 `uri` 键)、`TestBatchMintCarriesNewTokenURIs`(单笔事件 + `uris` 与 `ids` 平行)。引用重映射后 `python3 tools/check_citations.py` → 275/0。commit `c070b30`。
 - [x] AUDIT-P1-2 [P1] Indexer 部分成交投影失真:listing 被错误标记 sold、第二笔部分成交丢失
@@ -30,7 +32,8 @@
 - [x] AUDIT-P2-6 [P2] `invokerID` 未判空
   - 修法:删除 best-effort 的 `invokerID`(旧版 `cid, _ := ctx.GetClientIdentity().GetID()`,GetClientIdentity 为 nil 会 panic、GetID 出错会静默把 `operator` 变成空串);四个事件发射点(`chaincode/playsmith-assets/main.go:59` Mint、`:89` Transfer、`:265` BatchMint、`:297` BatchTransfer)全部改走 fail-closed 的 `invokerIdentity`(`:454`,nil 判定 + GetID 错误返回),身份解析失败即中止交易,事件里不会再出现空 `operator`。`docs/SPEC.md:39` 补一句契约(operator 为已解析的调用方身份,无法解析则交易在发事件前中止)。测试:`TestNilIdentityFailsClosed`(nil identity 下 Transfer/Mint/BatchMint/BatchTransfer 四路全部报错拒绝,`main_auth_test.go`);`make test`、两模块 `go vet`、`python3 tools/check_citations.py` → 278/0(链码行号平移后重映射)。commit `32bdb9e`。
 
-- [ ] AUDIT-P2-7 [P2] 文档中英文夹杂两处
+- [x] AUDIT-P2-7 [P2] 文档中英文夹杂两处
+  - 修法:`deploy/README.md:9` 全中文标题 `JWT / gRPC（可选）` 改为 `JWT / gRPC (optional)`(该文件其余正文全为英文);`docs/glossary.md:5-6` 表头从 `Layer / Term | English | …` 改为 `Term | 中文 | …`,21 行词条改为「英文在前、中文对照在后」,与"定义列全英文"的既有口径一致(仓库无 zh 版 glossary 镜像,无需同步)。纯文档改动无行数变化;`python3 tools/check_citations.py` → 278/0。commit `6ead5e6`。
 
 > 代码类发现账本（文档审计波次 5，2026-11-05 记入；只动文档不改代码，代码问题在此登记）。
 

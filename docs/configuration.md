@@ -28,7 +28,7 @@ Two caveats worth knowing before you deploy:
   and every caller submits through it (`cmd/api/main.go:268`).
   `JWT_IDENTITY_MAP`, when set, gates which validated subjects may act at all,
   but the mapping never selects a different certificate: per-identity signing
-  identity stays open, and `todo.md:107` tracks that gap.
+  identity stays open, and `todo.md:112` tracks that gap.
 - **TLS is all-or-nothing.** Only a complete certificate/key pair enables TLS on
   both faces; setting exactly one of the two fails startup rather than silently
   serving bearer tokens and the signing secret over plaintext. Neither one set
