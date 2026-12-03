@@ -35,7 +35,7 @@ Configuration is deployment identity, not environment variables: the contract re
 
 ## 5. Event Projection
 
-`cmd/indexer` is the sole remote derived-state writer. Startup requires `POSTGRES_DSN`, connects to PostgreSQL, executes idempotent DDL, then connects Fabric and consumes its event channel until context cancellation or channel close (`cmd/indexer/main.go:376`). The process schema is `cmd/indexer/main.go:452`; the persisted projection schema is embedded DDL at `cmd/indexer/main.go:30`.
+`cmd/indexer` is the sole remote derived-state writer. Startup requires `POSTGRES_DSN`, connects to PostgreSQL, executes idempotent DDL, then connects Fabric and consumes its event channel until context cancellation or channel close (`cmd/indexer/main.go:404`). The process schema is `cmd/indexer/main.go:480`; the persisted projection schema is embedded DDL at `cmd/indexer/main.go:30`.
 
 `Indexer` owns transactional event application. Each real event begins/commits/rolls back one PostgreSQL transaction, while tests can inject an exec-only recorder (`cmd/indexer/main.go:108`, `cmd/indexer/main.go:123`). The router parses JSON, upserts the raw event keyed by block/transaction/event for deduplication, then dispatches five protocol events (`cmd/indexer/main.go:146`). Handlers project transfer, listing, cancellation, and trade changes (`cmd/indexer/main.go:219`, `cmd/indexer/main.go:277`, `cmd/indexer/main.go:302`, `cmd/indexer/main.go:311`). There is no exclusive protocol file; the shared contract is the JSON event payload documented at `docs/SPEC.md:38` and emitted at `chaincode/playsmith-assets/main.go:541`. User-facing copy is in `README.md:84` and `README.md:128`.
 

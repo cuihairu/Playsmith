@@ -42,7 +42,7 @@ Events (JSON payloads)
 - `ApprovalForAll`: `{ owner, operator, approved }`
 - `AskCreated`: `{ id, seller, listingId, amount, price, priceHash }` (public listing: no `priceHash` key; private listing: `price` emitted as `0` and `priceHash` present)
 - `AskCanceled`: `{ id, seller, listingId }`
-- `Trade`: `{ id, seller, buyer, listingId, amount, price, priceHash }` (public listing emits real `price`, no `priceHash` key; private listing emits `price=0` and `priceHash`)
+- `Trade`: `{ id, seller, buyer, listingId, amount, remaining, price, priceHash }` (public listing emits real `price`, no `priceHash` key; private listing emits `price=0` and `priceHash`; `remaining` is the units still listed after the fill, so `0` means the listing was fully consumed and `>0` leaves it active with that amount)
 
 Authorization (enforced in `chaincode/playsmith-assets/main.go`)
 - MINTER: cert attribute `role=MINTER` required by `Mint` and `BatchMint`.

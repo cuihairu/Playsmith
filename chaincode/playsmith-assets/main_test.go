@@ -140,6 +140,43 @@ func TestBatchMintCarriesNewTokenURIs(t *testing.T) {
 	}
 }
 
+// TestTradeEventCarriesRemaining pins the field consumers need to project a
+// partially filled listing: remaining>0 means the listing is still live.
+func TestTradeEventCarriesRemaining(t *testing.T) {
+	c := &GameContract{}
+	ctx := getCtx(t, map[string]string{"role": "MINTER"})
+	seller := testInvokerID(t, ctx)
+	if err := c.Mint(ctx, "t1", seller, "u", 5); err != nil {
+		t.Fatal(err)
+	}
+	drainEvents(t, ctx)
+	listingID, err := c.ListForSale(ctx, "t1", seller, 5, 7)
+	if err != nil {
+		t.Fatalf("listing failed: %v", err)
+	}
+	drainEvents(t, ctx)
+	if err := c.Buy(ctx, "t1", seller, listingID, "buyer", 2); err != nil {
+		t.Fatalf("partial buy failed: %v", err)
+	}
+	payload := lastEventPayload(t, ctx, "Trade")
+	if payload["remaining"] != float64(3) {
+		t.Fatalf("Trade remaining = %v, want 3", payload["remaining"])
+	}
+	if err := c.Buy(ctx, "t1", seller, listingID, "buyer", 3); err != nil {
+		t.Fatalf("final buy failed: %v", err)
+	}
+	payload = lastEventPayload(t, ctx, "Trade")
+	if payload["remaining"] != float64(0) {
+		t.Fatalf("final Trade remaining = %v, want 0", payload["remaining"])
+	}
+	// The fully consumed listing is gone from state.
+	stub := ctx.GetStub().(*shimtest.MockStub)
+	key, _ := stub.CreateCompositeKey("ask", []string{"t1", seller, listingID})
+	if raw, _ := stub.GetState(key); len(raw) != 0 {
+		t.Fatalf("full fill left the listing in state: %q", raw)
+	}
+}
+
 func TestMintRequiresMinterRole(t *testing.T) {	c := &GameContract{}
 	if err := c.Mint(getCtx(t, map[string]string{"role": "PLAYER"}), "t1", "alice", "u", 10); err == nil {
 		t.Fatal("expected non-minter to be rejected")

@@ -84,6 +84,11 @@ func TestTradeUpdatesBalancesAndListing(t *testing.T) {
 	if len(m.recs) != 6 {
 		t.Fatalf("expected 6 execs (event + debit + credit + trade + sold + checkpoint), got %d", len(m.recs))
 	}
+	// trade_id is the transaction id, not the listing id: one listing can be
+	// filled by many partial trades.
+	if m.recs[3].args[0] != "tx1" {
+		t.Fatalf("trade_id = %v, want the transaction id", m.recs[3].args[0])
+	}
 	if m.recs[4].args[0] != "L1" {
 		t.Fatalf("listing sold arg = %v", m.recs[5].args)
 	}
@@ -92,6 +97,61 @@ func TestTradeUpdatesBalancesAndListing(t *testing.T) {
 // An event name the indexer does not project must be recorded but not act on.
 // (The chaincode retired its standalone `URI` event in 2026-12-03; metadata
 // now rides inside TransferSingle/TransferBatch. Unknown events stay handled.)
+// A partial fill must leave the listing active with the reduced amount: the
+// chaincode keeps the remainder listed, so marking it sold would fork the
+// projected view from the ledger after every partial purchase.
+func TestTradePartialFillKeepsListingActive(t *testing.T) {
+	idx, m := newIdx()
+	p := map[string]any{"id": "t1", "seller": "s", "buyer": "b", "listingId": "L1", "amount": 2.0, "price": 7.0, "remaining": 3.0}
+	if err := idx.HandleEvent(context.Background(), ev("Trade", p)); err != nil {
+		t.Fatal(err)
+	}
+	listingUpdate := m.recs[4]
+	if !strings.Contains(listingUpdate.sql, "status='active'") {
+		t.Fatalf("partial fill marked the listing sold: %q", listingUpdate.sql)
+	}
+	if listingUpdate.args[0] != "L1" || fmt.Sprintf("%v", listingUpdate.args[1]) != "3" {
+		t.Fatalf("listing update args = %v, want L1 with remaining 3", listingUpdate.args)
+	}
+	if !strings.Contains(listingUpdate.sql, "amount=$2::numeric") {
+		t.Fatalf("partial fill did not store the remaining amount: %q", listingUpdate.sql)
+	}
+}
+
+func TestTradeFullFillMarksSold(t *testing.T) {
+	idx, m := newIdx()
+	p := map[string]any{"id": "t1", "seller": "s", "buyer": "b", "listingId": "L1", "amount": 5.0, "price": 7.0, "remaining": 0.0}
+	if err := idx.HandleEvent(context.Background(), ev("Trade", p)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.recs[4].sql; !strings.Contains(got, "status='sold'") {
+		t.Fatalf("full fill did not mark the listing sold: %q", got)
+	}
+}
+
+// Two partial fills of one listing are two distinct trades. Scoping trade_id
+// by listing id made the second insert collide and vanish.
+func TestTradeIDIsScopedByTransaction(t *testing.T) {
+	idx, m := newIdx()
+	p := map[string]any{"id": "t1", "seller": "s", "buyer": "b", "listingId": "L1", "amount": 1.0, "price": 7.0, "remaining": 1.0}
+	if err := idx.HandleEvent(context.Background(), ev("Trade", p)); err != nil {
+		t.Fatal(err)
+	}
+	first := m.recs[3].args[0]
+	ev2 := ev("Trade", p)
+	ev2.TransactionID = "tx2"
+	if err := idx.HandleEvent(context.Background(), ev2); err != nil {
+		t.Fatal(err)
+	}
+	second := m.recs[9].args[0] // second event: raw, debit, credit, trade insert
+	if first == second {
+		t.Fatalf("both trades share trade_id %v; the second collides", first)
+	}
+	if first != "tx1" || second != "tx2" {
+		t.Fatalf("trade ids = %v, %v; want transaction ids", first, second)
+	}
+}
+
 func TestUnknownEventOnlyLogged(t *testing.T) {
 	idx, m := newIdx()
 	if err := idx.HandleEvent(context.Background(), ev("URI", map[string]any{"id": "t1", "uri": "u"})); err != nil {

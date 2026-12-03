@@ -42,13 +42,13 @@ Two caveats worth knowing before you deploy:
 
 | Variable | Effect | Read at |
 |---|---|---|
-| `POSTGRES_DSN` | Required. Missing DSN aborts startup | `cmd/indexer/main.go:380` |
-| `FABRIC_GATEWAY_ENDPOINT` | Fabric endpoint for the event stream | `cmd/indexer/main.go:452` |
-| `FABRIC_CERT_PATH` | Identity certificate | `cmd/indexer/main.go:453` |
-| `FABRIC_KEY_PATH` | Identity private key | `cmd/indexer/main.go:454` |
-| `FABRIC_TLS_PATH` | Gateway TLS material | `cmd/indexer/main.go:455` |
-| `FABRIC_CHANNEL_NAME` | Channel to subscribe | `cmd/indexer/main.go:456` |
-| `FABRIC_MSP_ID` | MSP of the subscribing identity | `cmd/indexer/main.go:457` |
+| `POSTGRES_DSN` | Required. Missing DSN aborts startup | `cmd/indexer/main.go:408` |
+| `FABRIC_GATEWAY_ENDPOINT` | Fabric endpoint for the event stream | `cmd/indexer/main.go:480` |
+| `FABRIC_CERT_PATH` | Identity certificate | `cmd/indexer/main.go:481` |
+| `FABRIC_KEY_PATH` | Identity private key | `cmd/indexer/main.go:482` |
+| `FABRIC_TLS_PATH` | Gateway TLS material | `cmd/indexer/main.go:483` |
+| `FABRIC_CHANNEL_NAME` | Channel to subscribe | `cmd/indexer/main.go:484` |
+| `FABRIC_MSP_ID` | MSP of the subscribing identity | `cmd/indexer/main.go:485` |
 
 The projection schema is embedded DDL applied idempotently at startup
 (`cmd/indexer/main.go:30`); there is no migration file.

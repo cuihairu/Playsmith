@@ -172,7 +172,7 @@ VALUES($1::numeric,$2,$3,$4) ON CONFLICT DO NOTHING`,
 	case "AskCanceled":
 		err2 = idx.handleAskCanceled(ctx, payload)
 	case "Trade":
-		err2 = idx.handleTrade(ctx, payload, ev.BlockNumber)
+		err2 = idx.handleTrade(ctx, payload, ev.TransactionID, ev.BlockNumber)
 	}
 	if err2 != nil {
 		return err2
@@ -308,7 +308,7 @@ func (idx *Indexer) handleAskCanceled(ctx context.Context, p map[string]any) err
 	return err
 }
 
-func (idx *Indexer) handleTrade(ctx context.Context, p map[string]any, blockNumber uint64) error {
+func (idx *Indexer) handleTrade(ctx context.Context, p map[string]any, transactionID string, blockNumber uint64) error {
 	tokenID, _ := p["id"].(string)
 	seller, _ := p["seller"].(string)
 	buyer, _ := p["buyer"].(string)
@@ -323,6 +323,21 @@ func (idx *Indexer) handleTrade(ctx context.Context, p map[string]any, blockNumb
 			return err
 		}
 	}
+	// remaining: units still listed after this fill. Absent (a Trade emitted
+	// before the chaincode carried the field) is treated as a full fill; a
+	// present but malformed value fails the projection rather than being
+	// silently sold.
+	remaining := uint64(0)
+	if raw, ok := p["remaining"]; ok {
+		n, isNum := raw.(json.Number)
+		if !isNum {
+			return errors.New("invalid Trade remaining")
+		}
+		var perr error
+		if remaining, perr = strconv.ParseUint(n.String(), 10, 64); perr != nil {
+			return fmt.Errorf("invalid Trade remaining: %v", perr)
+		}
+	}
 	priceHash, _ := p["priceHash"].(string)
 	if tokenID == "" || seller == "" || buyer == "" || listingID == "" || amount == 0 {
 		return errors.New("invalid Trade payload")
@@ -334,12 +349,25 @@ func (idx *Indexer) handleTrade(ctx context.Context, p map[string]any, blockNumb
 ON CONFLICT(token_id,owner) DO UPDATE SET balance = balances.balance + EXCLUDED.balance, updated_at = now()`, tokenID, buyer, numArg(amount)); err != nil {
 		return err
 	}
+	// trade_id is scoped by transaction id: one listing can be filled in many
+	// partial trades, and scoping the id by listing alone would silently drop
+	// every fill after the first.
+	tradeID := transactionID
+	if tradeID == "" {
+		tradeID = listingID
+	}
 	if _, err := idx.exec.Exec(ctx, `INSERT INTO trades(trade_id, token_id, seller, buyer, listing_id, amount, price, price_hash, block_number)
 VALUES($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8,$9::numeric) ON CONFLICT(trade_id) DO NOTHING`,
-		listingID, tokenID, seller, buyer, listingID, numArg(amount), numArg(price), priceHash, strconv.FormatUint(blockNumber, 10)); err != nil {
+		tradeID, tokenID, seller, buyer, listingID, numArg(amount), numArg(price), priceHash, strconv.FormatUint(blockNumber, 10)); err != nil {
 		return err
 	}
-	_, err = idx.exec.Exec(ctx, `UPDATE listings SET status='sold', updated_at=now() WHERE listing_id=$1`, listingID)
+	// Mirror the ledger: a fill that leaves units outstanding keeps the
+	// listing active with the reduced amount; only a full fill marks it sold.
+	if remaining > 0 {
+		_, err = idx.exec.Exec(ctx, `UPDATE listings SET amount=$2::numeric, status='active', updated_at=now() WHERE listing_id=$1`, listingID, numArg(remaining))
+	} else {
+		_, err = idx.exec.Exec(ctx, `UPDATE listings SET status='sold', updated_at=now() WHERE listing_id=$1`, listingID)
+	}
 	return err
 }
 

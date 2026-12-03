@@ -172,7 +172,9 @@ func (c *GameContract) Buy(ctx contractapi.TransactionContextInterface, tokenID,
 			return err
 		}
 	}
-    tradePayload := map[string]any{"id": tokenID, "seller": seller, "buyer": buyer, "listingId": listingID, "amount": amount}
+    // remaining: units still listed after this fill; 0 when the listing is
+    // fully consumed and deleted. Consumers project listing state from it.
+    tradePayload := map[string]any{"id": tokenID, "seller": seller, "buyer": buyer, "listingId": listingID, "amount": amount, "remaining": ask.Amount - amount}
     if ask.Price != nil {
         // public listing: real price, no priceHash key
         tradePayload["price"] = *ask.Price
