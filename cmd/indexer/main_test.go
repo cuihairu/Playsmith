@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hyperledger/fabric-gateway/pkg/client"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -282,6 +283,119 @@ func TestResumeBlockFromCheckpoint(t *testing.T) {
 	}
 	if got, err := resumeBlock(context.Background(), queryStub{row: rowStubMissing{}}); err != nil || got != 0 {
 		t.Fatalf("resumeBlock(missing) = %d, %v; want 0, nil", got, err)
+	}
+}
+
+// failAllExec models a database that will not answer.
+type failAllExec struct{}
+
+func (m *failAllExec) Exec(_ context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
+	return pgconn.NewCommandTag(""), errors.New("db down")
+}
+
+// flakyExec succeeds until call failAt, then fails every call: it models a
+// database that dies mid-stream, so the first event projects and the second
+// cannot.
+type flakyExec struct {
+	recs   []rec
+	failAt int
+	calls  int
+}
+
+func (m *flakyExec) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	m.calls++
+	if m.calls >= m.failAt {
+		return pgconn.NewCommandTag(""), errors.New("db down")
+	}
+	m.recs = append(m.recs, rec{sql, args})
+	return pgconn.NewCommandTag("INSERT 0 1"), nil
+}
+
+// failOnceExec fails exactly the first exec of the second event, which the
+// retry inside consume is meant to absorb.
+type failOnceExec struct {
+	recs  []rec
+	calls int
+}
+
+func (m *failOnceExec) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	m.calls++
+	if m.calls == 4 {
+		return pgconn.NewCommandTag(""), errors.New("db blip")
+	}
+	m.recs = append(m.recs, rec{sql, args})
+	return pgconn.NewCommandTag("INSERT 0 1"), nil
+}
+
+func withFastRetry(t *testing.T) {
+	t.Helper()
+	prev := retryDelay
+	retryDelay = 0
+	t.Cleanup(func() { retryDelay = prev })
+}
+
+// A permanent projection failure must stop the indexer: skipping the event
+// and letting later blocks advance the checkpoint would lose it forever.
+func TestConsumeStopsOnPermanentFailure(t *testing.T) {
+	withFastRetry(t)
+	idx := NewIndexerWithExec(&failAllExec{})
+	e := ev("TransferSingle", map[string]any{"id": "t1", "from": "0x0", "to": "alice", "value": 1.0})
+	e.BlockNumber = 9
+	ch := make(chan *client.ChaincodeEvent, 1)
+	ch <- e
+	close(ch)
+	committed, err := consume(context.Background(), idx, ch, 7)
+	if err == nil {
+		t.Fatal("permanent projection failure was swallowed")
+	}
+	if committed != 7 {
+		t.Fatalf("committed advanced to %d over a failing event, want 7", committed)
+	}
+}
+
+// The checkpoint may only move past blocks whose projection is durable, so a
+// failure at block 9 must not carry the block-5 event's checkpoint with it.
+func TestConsumeKeepsCheckpointOfGoodEvents(t *testing.T) {
+	withFastRetry(t)
+	m := &flakyExec{failAt: 4} // first event uses three execs, the second fails
+	idx := NewIndexerWithExec(m)
+	ch := make(chan *client.ChaincodeEvent, 2)
+	ch <- ev("TransferSingle", map[string]any{"id": "t1", "from": "0x0", "to": "alice", "value": 1.0})
+	ch <- ev("TransferSingle", map[string]any{"id": "t2", "from": "0x0", "to": "bob", "value": 1.0})
+	close(ch)
+	committed, err := consume(context.Background(), idx, ch, 0)
+	if err == nil {
+		t.Fatal("expected the failing event to stop the loop")
+	}
+	if committed != 5 {
+		t.Fatalf("committed = %d, want 5 (the last durable block)", committed)
+	}
+}
+
+func TestConsumeRetriesTransientFailure(t *testing.T) {
+	withFastRetry(t)
+	idx := NewIndexerWithExec(&failOnceExec{})
+	ch := make(chan *client.ChaincodeEvent, 2)
+	ch <- ev("TransferSingle", map[string]any{"id": "t1", "from": "0x0", "to": "alice", "value": 1.0})
+	ch <- ev("TransferSingle", map[string]any{"id": "t2", "from": "0x0", "to": "bob", "value": 1.0})
+	close(ch)
+	committed, err := consume(context.Background(), idx, ch, 0)
+	if err != nil {
+		t.Fatalf("transient failure ended the loop: %v", err)
+	}
+	if committed != 5 {
+		t.Fatalf("committed = %d, want 5", committed)
+	}
+}
+
+func TestConsumeStopsOnCancel(t *testing.T) {
+	idx := NewIndexerWithExec(&failAllExec{})
+	ch := make(chan *client.ChaincodeEvent, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	committed, err := consume(ctx, idx, ch, 3)
+	if err != nil || committed != 3 {
+		t.Fatalf("consume(cancel) = %d, %v; want 3 and no error", committed, err)
 	}
 }
 

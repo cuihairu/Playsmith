@@ -390,15 +390,49 @@ func resumeBlock(ctx context.Context, q querier) (uint64, error) {
 	return block, nil
 }
 
+// retryDelay pauses between attempts so a restarting database can come back
+// before the retry budget is spent. Tests zero it to stay fast.
+var retryDelay = 2 * time.Second
+
 // retry repeats a transient failure instead of dropping the event.
 func retry(f func() error) error {
 	var err error
 	for attempt := 0; attempt < retryMax; attempt++ {
+		if attempt > 0 {
+			time.Sleep(retryDelay)
+		}
 		if err = f(); err == nil {
 			return nil
 		}
 	}
 	return err
+}
+
+// consume reads the event stream until it closes or the context ends and
+// returns the last block whose projection is durable. An event that still
+// fails after its retries is returned as an error instead of being skipped:
+// skipping would let any later event advance the checkpoint past it, making
+// the loss permanent. The caller stops, and a restart resumes from the last
+// checkpoint the projection actually committed.
+func consume(ctx context.Context, idx *Indexer, events <-chan *client.ChaincodeEvent, committed uint64) (uint64, error) {
+	for {
+		select {
+		case <-ctx.Done():
+			return committed, nil
+		case ev, ok := <-events:
+			if !ok {
+				return committed, nil
+			}
+			if err := retry(func() error { return idx.HandleEvent(ctx, ev) }); err != nil {
+				return committed, fmt.Errorf("event %s block=%d tx=%s failed after %d attempts: %w",
+					ev.EventName, ev.BlockNumber, ev.TransactionID, retryMax, err)
+			}
+			if ev.BlockNumber >= committed {
+				committed = ev.BlockNumber
+			}
+			log.Printf("indexed %s block=%d tx=%s", ev.EventName, ev.BlockNumber, ev.TransactionID)
+		}
+	}
 }
 
 func main() {
@@ -441,37 +475,28 @@ func main() {
 	// no-op instead of double counting it.
 	committed := from
 	for {
+		var err error
+		committed, err = consume(ctx, idx, events, committed)
+		if err != nil {
+			// Stop rather than skip: the durable checkpoint only advances with
+			// a successful projection, so a restart replays the failed event
+			// instead of losing it behind a checkpoint that moved on.
+			log.Fatalf("indexer stopping: %v", err)
+		}
+		log.Printf("event stream closed; restarting from block %d", committed)
 		select {
 		case <-ctx.Done():
 			return
-		case ev, ok := <-events:
-			if !ok {
-				log.Printf("event stream closed; restarting from block %d", committed)
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(resubscribeDelay):
-				}
-				ev2, err2 := network.ChaincodeEvents(ctx, chaincodeName, client.WithStartBlock(committed))
-				if err2 != nil {
-					log.Printf("resubscribe: %v", err2)
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(resubscribeDelay):
-					}
-					continue
-				}
-				events = ev2
+		case <-time.After(resubscribeDelay):
+		}
+		events, err = network.ChaincodeEvents(ctx, chaincodeName, client.WithStartBlock(committed))
+		if err != nil {
+			log.Printf("resubscribe: %v", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(resubscribeDelay):
 			}
-			if err := retry(func() error { return idx.HandleEvent(ctx, ev) }); err != nil {
-				log.Printf("dropping %s block=%d tx=%s after %d attempts: %v", ev.EventName, ev.BlockNumber, ev.TransactionID, retryMax, err)
-				continue
-			}
-			if ev.BlockNumber >= committed {
-				committed = ev.BlockNumber
-			}
-			log.Printf("indexed %s block=%d tx=%s", ev.EventName, ev.BlockNumber, ev.TransactionID)
 		}
 	}
 }

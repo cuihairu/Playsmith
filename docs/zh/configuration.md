@@ -39,13 +39,13 @@
 
 | 变量 | 作用 | 读取位置 |
 |---|---|---|
-| `POSTGRES_DSN` | 必填。缺失则启动失败 | `cmd/indexer/main.go:408` |
-| `FABRIC_GATEWAY_ENDPOINT` | 事件流使用的 Fabric 端点 | `cmd/indexer/main.go:480` |
-| `FABRIC_CERT_PATH` | 身份证书 | `cmd/indexer/main.go:481` |
-| `FABRIC_KEY_PATH` | 身份私钥 | `cmd/indexer/main.go:482` |
-| `FABRIC_TLS_PATH` | Gateway TLS 材料 | `cmd/indexer/main.go:483` |
-| `FABRIC_CHANNEL_NAME` | 订阅的通道 | `cmd/indexer/main.go:484` |
-| `FABRIC_MSP_ID` | 订阅身份的 MSP | `cmd/indexer/main.go:485` |
+| `POSTGRES_DSN` | 必填。缺失则启动失败 | `cmd/indexer/main.go:442` |
+| `FABRIC_GATEWAY_ENDPOINT` | 事件流使用的 Fabric 端点 | `cmd/indexer/main.go:505` |
+| `FABRIC_CERT_PATH` | 身份证书 | `cmd/indexer/main.go:506` |
+| `FABRIC_KEY_PATH` | 身份私钥 | `cmd/indexer/main.go:507` |
+| `FABRIC_TLS_PATH` | Gateway TLS 材料 | `cmd/indexer/main.go:508` |
+| `FABRIC_CHANNEL_NAME` | 订阅的通道 | `cmd/indexer/main.go:509` |
+| `FABRIC_MSP_ID` | 订阅身份的 MSP | `cmd/indexer/main.go:510` |
 
 投影 schema 是启动时幂等执行的内嵌 DDL（`cmd/indexer/main.go:30`），没有独立
 迁移文件。
