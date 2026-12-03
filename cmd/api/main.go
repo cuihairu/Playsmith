@@ -87,10 +87,34 @@ type TokenReq struct {
 	Role    string `json:"role"`
 }
 
+// maxBodyBytes bounds every request decode: an unbounded JSON decode lets one
+// caller pin memory against the server. maxBatchItems keeps the batch
+// endpoints from turning one request into a ledger-wide transaction.
+const (
+	maxBodyBytes  = 1 << 16 // 64 KiB
+	maxBatchItems = 100
+)
+
+// decodeBody reads and bounds a JSON request body. A body over maxBodyBytes
+// answers 413, a malformed body answers 400; both stop the handler.
+func decodeBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	err := dec.Decode(dst)
+	if err == nil {
+		return true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return false
+	}
+	http.Error(w, "invalid request body", http.StatusBadRequest)
+	return false
+}
+
 func (s *Server) mint(w http.ResponseWriter, r *http.Request) {
 	var req MintReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	res, txID, err := s.Fabric.Submit("playsmith-assets", "Mint", req.TokenID, req.To, req.URI, itoa(req.Amount))
@@ -99,8 +123,7 @@ func (s *Server) mint(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	var req TransferReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	res, txID, err := s.Fabric.Submit("playsmith-assets", "Transfer", req.TokenID, req.From, req.To, itoa(req.Amount))
@@ -109,8 +132,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	var req ListReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	res, txID, err := s.Fabric.Submit("playsmith-assets", "ListForSale", req.TokenID, req.Seller, itoa(req.Amount), itoa(req.Price))
@@ -119,8 +141,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) buy(w http.ResponseWriter, r *http.Request) {
 	var req BuyReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	res, txID, err := s.Fabric.Submit("playsmith-assets", "Buy", req.TokenID, req.Seller, req.ListingID, req.Buyer, itoa(req.Amount))
@@ -129,8 +150,7 @@ func (s *Server) buy(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listPrivate(w http.ResponseWriter, r *http.Request) {
 	var req ListReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	transient := map[string][]byte{"price": []byte(itoa(req.Price))}
@@ -144,8 +164,7 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 		Seller    string `json:"seller"`
 		ListingID string `json:"listingId"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &body) {
 		return
 	}
 	res, txID, err := s.Fabric.Submit("playsmith-assets", "CancelListing", body.TokenID, body.Seller, body.ListingID)
@@ -154,8 +173,7 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) approveAll(w http.ResponseWriter, r *http.Request) {
 	var req ApproveReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	approved := "false"
@@ -189,8 +207,11 @@ func (s *Server) totalSupply(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) batchMint(w http.ResponseWriter, r *http.Request) {
 	var req BatchMintReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if len(req.IDs) > maxBatchItems || len(req.Tos) > maxBatchItems || len(req.Amounts) > maxBatchItems || len(req.URIs) > maxBatchItems {
+		http.Error(w, "too many batch items", http.StatusBadRequest)
 		return
 	}
 	ids, _ := json.Marshal(req.IDs)
@@ -203,8 +224,11 @@ func (s *Server) batchMint(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) batchTransfer(w http.ResponseWriter, r *http.Request) {
 	var req BatchTransferReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if len(req.IDs) > maxBatchItems || len(req.Amounts) > maxBatchItems {
+		http.Error(w, "too many batch items", http.StatusBadRequest)
 		return
 	}
 	ids, _ := json.Marshal(req.IDs)
@@ -277,14 +301,25 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Bound server-side reads and writes: without ReadHeaderTimeout a
+	// half-open connection pins a goroutine forever, and without WriteTimeout
+	// a stalled client holds one for as long as it refuses to read.
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           s.router(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	if certFile != "" && keyFile != "" {
 		log.Printf("TLS enabled with cert=%s", certFile)
-		if err := http.ListenAndServeTLS(addr, certFile, keyFile, s.router()); err != nil {
+		if err := srv.ListenAndServeTLS(certFile, keyFile); err != nil {
 			log.Fatal(err)
 		}
 	} else {
 		log.Printf("TLS not configured; serving plaintext (dev mode)")
-		if err := http.ListenAndServe(addr, s.router()); err != nil {
+		if err := srv.ListenAndServe(); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -316,8 +351,7 @@ func (s *Server) issueToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req TokenReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), 400)
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	// Never mint a token for a caller the subject map does not accept: such a

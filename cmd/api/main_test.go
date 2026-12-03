@@ -387,3 +387,44 @@ func TestTLSConfigRejectsHalfConfiguration(t *testing.T) {
 		t.Fatalf("paired TLS = %q %q %v", certFile, keyFile, err)
 	}
 }
+
+// A body over maxBodyBytes must be refused before it is decoded: the size cap
+// is what keeps one caller from pinning the listener on an endless upload.
+func TestDecodeBodyRejectsOversizedBody(t *testing.T) {
+	f := &fakeClient{}
+	s := &Server{Fabric: f}
+	big := `{"tokenId":"` + strings.Repeat("x", maxBodyBytes) + `","to":"a","uri":"u","amount":1}`
+	w := doRequest(s, http.MethodPost, "/api/v1/assets/mint", big)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body answered %d, want 413", w.Code)
+	}
+	if f.lastSubmit != "" {
+		t.Fatal("oversized body still reached the chaincode")
+	}
+}
+
+// The batch cap is the second wall: many small bodies are fine, one request
+// that would multiply into a ledger-wide transaction is not.
+func TestBatchMintRejectsTooManyItems(t *testing.T) {
+	f := &fakeClient{}
+	s := &Server{Fabric: f}
+	ids := make([]string, maxBatchItems+1)
+	amts := make([]uint64, maxBatchItems+1)
+	for i := range ids {
+		ids[i] = "t"
+	}
+	b, _ := json.Marshal(map[string]any{"ids": ids, "tos": ids, "amounts": amts, "uris": ids})
+	w := doRequest(s, http.MethodPost, "/api/v1/assets/batchMint", string(b))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("oversized batch answered %d, want 400", w.Code)
+	}
+	if f.lastSubmit != "" {
+		t.Fatal("oversized batch still reached the chaincode")
+	}
+
+	b, _ = json.Marshal(map[string]any{"ids": ids[:maxBatchItems], "tos": ids[:maxBatchItems], "amounts": amts[:maxBatchItems], "uris": ids[:maxBatchItems]})
+	w = doRequest(s, http.MethodPost, "/api/v1/assets/batchMint", string(b))
+	if w.Code != 200 {
+		t.Fatalf("cap-sized batch answered %d, want 200: %s", w.Code, w.Body.String())
+	}
+}
