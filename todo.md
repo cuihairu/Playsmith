@@ -212,3 +212,5 @@
 - 第 166 行隔日复核（2026-11-22 / 11-25 / 11-26 三次 `npm view vitepress dist-tags`）：均 `latest=1.6.4`、`next=2.0.0-alpha.21`，仍无稳定 2.x；该项继续 BLOCKED，不降级到预发布版。
 - 复核期间远端 0 新增提交、todo.md 未被改动（mtime 2026-11-22 00:35）；全部可修项已在 `4741213` 前完毕。本轮为纯复核记账：未勾选任何行、未改代码。
 - 派发循环根因（2026-11-26）：`fleet-idle-watch.sh` 以 `grep -c '^- \[ \]'` 判 open，只认 `- [ ]` 不认 `[Blocked]`——第 69 行作为唯一 `- [ ]` 残留使调度器误判 open=1 持续点火（12 轮退避后 STALL、新 commit 清零再来）。该行自注本就写明「与第 77 行 BLOCKED 同一问题、不勾选」，现把标记从 `[ ]` 改为 `[Blocked]` 与 77/166 行统一：状态如实（问题未闭环、仓外阻塞），调度器可正确停派。
+
+- 终局复核（2026-12-04，无新增可修项）：三件快速复验全部无变化——(1) `git fetch` 后 `origin/main..HEAD` 为空，2026-11-26 之后的新提交全是已入台账的对抗审计波（AUDIT-P1/P2 十对 fix+docs commit `1a76630`..`33aed97`），无新任务；(2) `grep -nE '^\s*- \[ \]'` → 0 条未勾项，仅余 3 条 `[Blocked]`（`:73`/`:112` JWT 身份隔离、`:201` docs dev 工具链）；(3) `npm view vitepress dist-tags` 仍 `latest=1.6.4`/`next=2.0.0-alpha.21`，无稳定 2.x。两条 BLOCKED 的解锁条件（Fabric CA 逐游戏服 X.509 + Vault/KMS 私钥托管 + 多 MSP 真实环境；vitepress 2.x 转正）均仓外且时间敏感，继续阻塞，不勾选、不降级到预发布版。本轮为纯复核记账：未勾选任何行、未改代码、未新增引用（追加不动既有行号，docs 的 `todo.md:NN` 锚点不受影响；todo.md 在 check_citations EXCLUDE 与 ci.yml paths 外，纯台账提交不触发 CI 属预期）。红线仍守：不伪造 `:69`/`:77` 的勾选（=谎报身份隔离已闭环）。
